@@ -26,7 +26,7 @@ st.set_page_config(
 )
 
 DB_PATH = Path(__file__).resolve().parent / "회원정보.db"
-PAGE_SIZE = 20
+PAGE_SIZE = 30
 
 st.markdown(
     """
@@ -879,7 +879,7 @@ start = current_page * PAGE_SIZE
 visible_members = members[start:start + PAGE_SIZE]
 
 with st.container(border=True):
-    for row_index in range(4):
+    for row_index in range(6):
         columns = st.columns(5)
 
         for column_index, column in enumerate(columns):
