@@ -14,7 +14,7 @@ import streamlit as st
 # =========================================================
 
 st.set_page_config(
-    page_title="운동센터 출결관리",
+    page_title="무브먼트 운동건강 관리센터",
     page_icon="💪",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -753,7 +753,7 @@ except sqlite3.Error:
 st.session_state.setdefault("selected_member", None)
 st.session_state.setdefault("member_page", 0)
 
-st.title("운동센터 출결관리")
+st.title("무브먼트 운동건강 관리센터")
 st.caption(
     f"오늘: {date.today().isoformat()} · "
     "회원 이름을 눌러 등록 정보와 출석을 관리하세요."
@@ -980,18 +980,12 @@ except sqlite3.Error:
 st.divider()
 st.subheader(f"{selected_member['name']} 회원 등록 정보")
 
-left, middle, right = st.columns(3)
+left, right = st.columns(2)
 
 with left:
     st.metric(
         "남은 회차",
         f"{selected_member['remaining']}회",
-    )
-
-with middle:
-    st.metric(
-        "누적 등록 회차",
-        f"{selected_member['registered']}회",
     )
 
 with right:
