@@ -109,7 +109,7 @@ def today_text():
 
 
 # =========================================================
-# 데이터베이스
+# 데이터베이스 연결
 # =========================================================
 
 @contextmanager
@@ -195,14 +195,14 @@ def initialize_database():
             ).fetchall()
         }
 
-        additions = {
+        additional_columns = {
             "signature_png": "BLOB",
             "attended_at": "TEXT",
             "request_id": "TEXT",
             "signed_name": "TEXT",
         }
 
-        for column_name, column_type in additions.items():
+        for column_name, column_type in additional_columns.items():
             if column_name not in existing_columns:
                 connection.execute(
                     f"ALTER TABLE events "
@@ -224,6 +224,10 @@ def initialize_database():
             """
         )
 
+
+# =========================================================
+# 자료 조회
+# =========================================================
 
 def require_member(connection, member_id):
     member = connection.execute(
@@ -555,7 +559,7 @@ def delete_member(member_id, typed_name):
 
 
 # =========================================================
-# 서명 이미지 검사
+# 서명 검사 및 출석 저장
 # =========================================================
 
 def decode_signature(data_url):
@@ -645,7 +649,7 @@ def save_signed_attendance(signing, payload):
         if time.time() - signing["started_at"] > 900:
             raise ValueError(
                 "서명 대기 시간이 지났습니다. "
-                "관리자가 다시 회원을 선택해 주세요."
+                "관리 화면에서 다시 회원을 선택해 주세요."
             )
 
         member = require_member(connection, member_id)
@@ -653,7 +657,7 @@ def save_signed_attendance(signing, payload):
         if member["name"] != signing["member_name"]:
             raise ValueError(
                 "회원 정보가 변경되었습니다. "
-                "관리자가 다시 회원을 선택해 주세요."
+                "관리 화면에서 다시 회원을 선택해 주세요."
             )
 
         if get_balance(connection, member_id) < 1:
@@ -781,6 +785,7 @@ SIGN_HTML = """
         <button class="clear-button" type="button">
             다시 쓰기
         </button>
+
         <button class="submit-button" type="button">
             서명하고 출석 완료
         </button>
@@ -893,6 +898,7 @@ export default function(component) {
         context.lineWidth = 4;
         context.lineCap = "round";
         context.lineJoin = "round";
+
         pointerId = null;
         previous = null;
         totalLength = 0;
@@ -912,9 +918,9 @@ export default function(component) {
         if (event.pointerType === "mouse" && event.button !== 0) return;
 
         event.preventDefault();
+
         pointerId = event.pointerId;
         previous = point(event);
-
         canvas.setPointerCapture(event.pointerId);
 
         context.beginPath();
@@ -928,6 +934,7 @@ export default function(component) {
         if (submitted || event.pointerId !== pointerId) return;
 
         event.preventDefault();
+
         const current = point(event);
 
         context.beginPath();
@@ -958,6 +965,7 @@ export default function(component) {
 
     function clearSignature() {
         if (submitted) return;
+
         initialize();
         message.textContent = "";
     }
@@ -1001,6 +1009,7 @@ export default function(component) {
     canvas.addEventListener("pointermove", pointerMove);
     canvas.addEventListener("pointerup", pointerEnd);
     canvas.addEventListener("pointercancel", pointerEnd);
+
     clearButton.addEventListener("click", clearSignature);
     submitButton.addEventListener("click", submitSignature);
 
@@ -1009,6 +1018,7 @@ export default function(component) {
         canvas.removeEventListener("pointermove", pointerMove);
         canvas.removeEventListener("pointerup", pointerEnd);
         canvas.removeEventListener("pointercancel", pointerEnd);
+
         clearButton.removeEventListener("click", clearSignature);
         submitButton.removeEventListener("click", submitSignature);
     };
@@ -1017,12 +1027,12 @@ export default function(component) {
 
 
 # =========================================================
-# 화면 보조 함수
+# 화면 보조 기능
 # =========================================================
 
 def refresh(message=None):
     if message:
-        st.session_state["mv_notice"] = message
+        st.session_state["simple_notice"] = message
 
     st.rerun()
 
@@ -1071,7 +1081,7 @@ def show_table(headers, rows):
 
 
 # =========================================================
-# 앱 시작
+# 앱 초기화
 # =========================================================
 
 st.title(TITLE)
@@ -1087,7 +1097,7 @@ if not (
     st.stop()
 
 signature_component = st.components.v2.component(
-    "movement_signature_pad",
+    "movement_signature_pad_no_pin",
     html=SIGN_HTML,
     css=SIGN_CSS,
     js=SIGN_JS,
@@ -1100,21 +1110,17 @@ except sqlite3.Error:
     st.stop()
 
 defaults = {
-    "mv_view": "admin",
-    "mv_admin_unlocked": False,
-    "mv_selected_member": None,
-    "mv_member_page": 0,
-    "mv_signing": None,
-    "mv_sign_attempt": 0,
-    "mv_pin_failures": 0,
-    "mv_pin_wait_until": 0.0,
-    "mv_pin_form_version": 0,
+    "simple_view": "admin",
+    "simple_selected_member": None,
+    "simple_member_page": 0,
+    "simple_signing": None,
+    "simple_sign_attempt": 0,
 }
 
 for key, value in defaults.items():
     st.session_state.setdefault(key, value)
 
-notice = st.session_state.pop("mv_notice", None)
+notice = st.session_state.pop("simple_notice", None)
 
 if notice:
     st.success(notice)
@@ -1122,10 +1128,10 @@ if notice:
 
 # =========================================================
 # 출석 완료 화면
-# 관리 화면으로 자동 이동하지 않습니다.
+# 비밀번호 없이 관리 화면으로 돌아갈 수 있습니다.
 # =========================================================
 
-if st.session_state["mv_view"] == "complete":
+if st.session_state["simple_view"] == "complete":
     st.success("출석이 완료되었습니다.")
     st.subheader("아이패드를 관리자에게 돌려주세요.")
     st.write("서명이 저장되었으며 한 회가 차감되었습니다.")
@@ -1135,24 +1141,21 @@ if st.session_state["mv_view"] == "complete":
         key="return_after_complete",
         width="stretch",
     ):
-        st.session_state["mv_view"] = "admin"
-        st.session_state["mv_admin_unlocked"] = False
+        st.session_state["simple_view"] = "admin"
         refresh()
 
     st.stop()
 
 
 # =========================================================
-# 회원 서명 전용 화면
-# 이 화면에서는 관리자 메뉴를 만들지 않습니다.
+# 회원 서명 화면
 # =========================================================
 
-if st.session_state["mv_view"] == "sign":
-    signing = st.session_state["mv_signing"]
+if st.session_state["simple_view"] == "sign":
+    signing = st.session_state["simple_signing"]
 
     if signing is None:
-        st.session_state["mv_view"] = "admin"
-        st.session_state["mv_admin_unlocked"] = False
+        st.session_state["simple_view"] = "admin"
         refresh()
 
     st.subheader(f"{signing['member_name']} 회원님")
@@ -1170,7 +1173,7 @@ if st.session_state["mv_view"] == "sign":
         data={"request_id": signing["request_id"]},
         key=(
             f"signature_{signing['request_id']}_"
-            f"{st.session_state['mv_sign_attempt']}"
+            f"{st.session_state['simple_sign_attempt']}"
         ),
         on_submitted_change=lambda: None,
     )
@@ -1189,15 +1192,14 @@ if st.session_state["mv_view"] == "sign":
                 "관리자에게 알려 주세요."
             )
         else:
-            st.session_state["mv_signing"] = None
-            st.session_state["mv_admin_unlocked"] = False
-            st.session_state["mv_view"] = "complete"
+            st.session_state["simple_signing"] = None
+            st.session_state["simple_view"] = "complete"
             refresh()
 
     with st.expander("서명이 멈췄거나 다시 작성해야 하나요?"):
         st.caption(
-            "다시 작성한 뒤 제출해도 같은 요청으로 이미 저장된 "
-            "출석은 중복 차감하지 않습니다."
+            "다시 제출해도 같은 요청으로 이미 저장된 출석은 "
+            "중복 차감하지 않습니다."
         )
 
         if st.button(
@@ -1205,113 +1207,17 @@ if st.session_state["mv_view"] == "sign":
             key="retry_signature",
             width="stretch",
         ):
-            st.session_state["mv_sign_attempt"] += 1
+            st.session_state["simple_sign_attempt"] += 1
             refresh()
 
     if st.button(
-        "관리자에게 돌려주기",
+        "출석하지 않고 관리 화면으로 돌아가기",
         key="return_during_sign",
         width="stretch",
     ):
-        st.session_state["mv_signing"] = None
-        st.session_state["mv_admin_unlocked"] = False
-        st.session_state["mv_view"] = "admin"
+        st.session_state["simple_signing"] = None
+        st.session_state["simple_view"] = "admin"
         refresh()
-
-    st.stop()
-
-
-# =========================================================
-# 관리자 비밀번호 설정 확인
-# =========================================================
-
-try:
-    admin_pin = str(st.secrets.get("ADMIN_PIN", ""))
-except FileNotFoundError:
-    admin_pin = ""
-
-valid_pin = (
-    admin_pin.isascii()
-    and admin_pin.isdigit()
-    and len(admin_pin) == 6
-)
-
-if not valid_pin:
-    st.warning("관리자 비밀번호를 먼저 설정해 주세요.")
-    st.write(
-        "스트림릿의 내 앱에서 앱 옆 점 세 개를 누르고, "
-        "설정의 비밀 정보에 관리자 비밀번호를 추가해 주세요."
-    )
-    st.caption(
-        "관리자 비밀번호 항목 이름은 ADMIN_PIN이며, "
-        "값은 따옴표로 감싼 숫자 여섯 자리입니다."
-    )
-    st.stop()
-
-
-# =========================================================
-# 관리자 비밀번호 입력
-# 처음 접속하거나 서명 화면에서 돌아오면 필요합니다.
-# =========================================================
-
-if not st.session_state["mv_admin_unlocked"]:
-    st.subheader("관리자 확인")
-    st.caption(
-        "관리 화면으로 들어가려면 비밀번호 여섯 자리를 입력하세요."
-    )
-
-    remaining_wait = (
-        st.session_state["mv_pin_wait_until"] - time.time()
-    )
-
-    if remaining_wait > 0:
-        st.warning(
-            "비밀번호를 여러 번 틀렸습니다. "
-            f"약 {int(remaining_wait) + 1}초 후 다시 확인해 주세요."
-        )
-
-        if st.button("다시 확인", width="stretch"):
-            refresh()
-
-        st.stop()
-
-    with st.form(
-        f"pin_form_{st.session_state['mv_pin_form_version']}",
-        clear_on_submit=True,
-    ):
-        typed_pin = st.text_input(
-            "관리자 비밀번호",
-            type="password",
-            max_chars=6,
-        )
-
-        submitted = st.form_submit_button(
-            "관리 화면 열기",
-            width="stretch",
-        )
-
-    if submitted:
-        correct = secrets.compare_digest(
-            typed_pin.encode("utf-8"),
-            admin_pin.encode("utf-8"),
-        )
-
-        if correct:
-            st.session_state["mv_admin_unlocked"] = True
-            st.session_state["mv_pin_failures"] = 0
-            st.session_state["mv_pin_form_version"] += 1
-            refresh()
-        else:
-            st.session_state["mv_pin_failures"] += 1
-
-            if st.session_state["mv_pin_failures"] >= 5:
-                st.session_state["mv_pin_wait_until"] = (
-                    time.time() + 300
-                )
-                st.session_state["mv_pin_failures"] = 0
-                refresh()
-            else:
-                st.error("비밀번호가 일치하지 않습니다.")
 
     st.stop()
 
@@ -1321,16 +1227,13 @@ if not st.session_state["mv_admin_unlocked"]:
 # =========================================================
 
 st.caption(
-    f"오늘: {today_text()} · 관리자 화면 · 서명 출석 테스트 버전"
+    f"오늘: {today_text()} · "
+    "회원 이름을 선택한 뒤 서명 출석을 진행하세요."
 )
-
-if st.button("관리 화면 잠그기"):
-    st.session_state["mv_admin_unlocked"] = False
-    refresh()
 
 
 # =========================================================
-# 신규 회원 등록
+# 새 회원 등록
 # =========================================================
 
 with st.expander("새 회원 등록"):
@@ -1364,16 +1267,17 @@ with st.expander("새 회원 등록"):
         except sqlite3.Error:
             st.error("회원 정보를 저장하지 못했습니다.")
         else:
-            st.session_state["mv_selected_member"] = new_id
+            st.session_state["simple_selected_member"] = new_id
 
             updated_members = get_members()
+
             position = next(
                 index
                 for index, item in enumerate(updated_members)
                 if item["id"] == new_id
             )
 
-            st.session_state["mv_member_page"] = (
+            st.session_state["simple_member_page"] = (
                 position // PAGE_SIZE
             )
 
@@ -1381,7 +1285,7 @@ with st.expander("새 회원 등록"):
 
 
 # =========================================================
-# 회원 목록: 가로 다섯 칸, 세로 여섯 줄
+# 회원 목록: 한 쪽에 30명
 # =========================================================
 
 try:
@@ -1401,11 +1305,11 @@ page_count = max(
 )
 
 page = min(
-    max(0, st.session_state["mv_member_page"]),
+    max(0, st.session_state["simple_member_page"]),
     page_count - 1,
 )
 
-st.session_state["mv_member_page"] = page
+st.session_state["simple_member_page"] = page
 
 if page_count > 1:
     left, middle, right = st.columns([1, 2, 1])
@@ -1416,7 +1320,7 @@ if page_count > 1:
             disabled=page == 0,
             width="stretch",
         ):
-            st.session_state["mv_member_page"] -= 1
+            st.session_state["simple_member_page"] -= 1
             refresh()
 
     with middle:
@@ -1430,7 +1334,7 @@ if page_count > 1:
             disabled=page == page_count - 1,
             width="stretch",
         ):
-            st.session_state["mv_member_page"] += 1
+            st.session_state["simple_member_page"] += 1
             refresh()
 
 start = page * PAGE_SIZE
@@ -1449,7 +1353,7 @@ with st.container(border=True):
 
                     selected = (
                         item["id"]
-                        == st.session_state["mv_selected_member"]
+                        == st.session_state["simple_selected_member"]
                     )
 
                     if st.button(
@@ -1462,10 +1366,11 @@ with st.container(border=True):
                         ),
                         width="stretch",
                     ):
-                        st.session_state["mv_selected_member"] = (
+                        st.session_state["simple_selected_member"] = (
                             item["id"]
                         )
                         refresh()
+
                 else:
                     st.markdown(
                         '<div class="empty-member">빈자리</div>',
@@ -1484,7 +1389,7 @@ with st.expander("전체 자료 백업"):
     )
 
     st.caption(
-        "이 버전에는 백업 파일을 자동 복원하는 화면은 없습니다. "
+        "이 버전에는 백업 파일 자동 복원 화면은 없습니다. "
         "백업 파일은 삭제하지 말고 보관해 주세요."
     )
 
@@ -1509,7 +1414,7 @@ with st.expander("전체 자료 백업"):
 # 선택한 회원 정보
 # =========================================================
 
-member_id = st.session_state["mv_selected_member"]
+member_id = st.session_state["simple_selected_member"]
 
 member = next(
     (
@@ -1521,7 +1426,11 @@ member = next(
 )
 
 if member is None:
-    st.info("관리할 회원 이름을 눌러 주세요.")
+    if members:
+        st.info("관리할 회원 이름을 눌러 주세요.")
+    else:
+        st.info("새 회원 등록에서 회원을 먼저 추가해 주세요.")
+
     st.stop()
 
 try:
@@ -1564,7 +1473,7 @@ with st.container(border=True):
     st.markdown("### 서명 출석")
 
     st.caption(
-        "관리자가 이 버튼을 누른 뒤 회원에게 아이패드를 건네주세요."
+        "회원 서명 받기를 누른 뒤 회원에게 아이패드를 건네주세요."
     )
 
     if today_attended:
@@ -1596,7 +1505,7 @@ with st.container(border=True):
                 "오늘 추가 출석 확인란을 선택해 주세요."
             )
         else:
-            st.session_state["mv_signing"] = {
+            st.session_state["simple_signing"] = {
                 "member_id": member_id,
                 "member_name": member["name"],
                 "remaining": member["remaining"],
@@ -1605,9 +1514,8 @@ with st.container(border=True):
                 "allow_same_day": allow_same_day,
             }
 
-            st.session_state["mv_sign_attempt"] = 0
-            st.session_state["mv_admin_unlocked"] = False
-            st.session_state["mv_view"] = "sign"
+            st.session_state["simple_sign_attempt"] = 0
+            st.session_state["simple_view"] = "sign"
             refresh()
 
 
@@ -1639,7 +1547,7 @@ with st.expander("연장등록"):
 
 
 # =========================================================
-# 이름 변경
+# 회원 이름 변경
 # =========================================================
 
 with st.expander("회원 이름 변경"):
@@ -1825,7 +1733,7 @@ with st.expander("회원 삭제"):
             except sqlite3.Error:
                 st.error("회원을 삭제하지 못했습니다.")
             else:
-                st.session_state["mv_selected_member"] = None
+                st.session_state["simple_selected_member"] = None
                 refresh("회원과 관련 기록을 삭제했습니다.")
 
 
@@ -1917,8 +1825,10 @@ with st.expander("출석 서명 확인"):
                     """,
                     (signature_id, member_id),
                 ).fetchone()
+
         except sqlite3.Error:
             st.error("서명을 불러오지 못했습니다.")
+
         else:
             if (
                 signature_row
